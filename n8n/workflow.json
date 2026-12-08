@@ -1,0 +1,143 @@
+{
+  "name": "Domain & SSL expiry alerts (Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "4f1c2a10-0001-4c3e-9a01-000000000001",
+      "name": "Every day at 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/duongtuanvu1111~domain-ssl-expiry-monitor/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"domains\": [\"yourcompany.com\", \"www.yourshop.com\", \"yourbrand.co.uk\"],\n  \"warnDays\": 30,\n  \"onlyAlerts\": true\n}",
+        "options": {
+          "timeout": 310000
+        }
+      },
+      "id": "4f1c2a10-0002-4c3e-9a01-000000000002",
+      "name": "Run Domain & SSL monitor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth: Authorization = Bearer <token>)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "4f1c2a10-0003-4c3e-9a01-0000000000c1",
+              "leftValue": "={{ $json.hasAlert }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4f1c2a10-0003-4c3e-9a01-000000000003",
+      "name": "hasAlert?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 0]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#alerts",
+          "mode": "name"
+        },
+        "text": "=:warning: *{{ $json.domain }}*: {{ $json.alerts.join(', ') }}\nSSL expires in {{ $json.daysToSslExpiry }} days ({{ $json.sslValidTo }}), domain in {{ $json.daysToDomainExpiry }} days ({{ $json.expiresAt }}).{{ $json.errors.length ? '\\nNote: ' + $json.errors.join('; ') : '' }}",
+        "otherOptions": {}
+      },
+      "id": "4f1c2a10-0004-4c3e-9a01-000000000004",
+      "name": "Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [720, -100],
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "monitor@yourcompany.com",
+        "toEmail": "you@yourcompany.com",
+        "subject": "=Domain/SSL alert: {{ $json.domain }}",
+        "emailFormat": "text",
+        "text": "={{ $json.domain }}: {{ $json.alerts.join(', ') }}\n\nSSL certificate expires: {{ $json.sslValidTo }} ({{ $json.daysToSslExpiry }} days)\nDomain registration expires: {{ $json.expiresAt }} ({{ $json.daysToDomainExpiry }} days)\nRegistrar: {{ $json.registrar }}\nChanges since last run: {{ JSON.stringify($json.changes) }}\nErrors: {{ $json.errors.join('; ') }}",
+        "options": {}
+      },
+      "id": "4f1c2a10-0005-4c3e-9a01-000000000005",
+      "name": "Send Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [720, 100],
+      "credentials": {
+        "smtp": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "SMTP account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every day at 08:00": {
+      "main": [[{ "node": "Run Domain & SSL monitor", "type": "main", "index": 0 }]]
+    },
+    "Run Domain & SSL monitor": {
+      "main": [[{ "node": "hasAlert?", "type": "main", "index": 0 }]]
+    },
+    "hasAlert?": {
+      "main": [
+        [
+          { "node": "Slack", "type": "main", "index": 0 },
+          { "node": "Send Email", "type": "main", "index": 0 }
+        ],
+        []
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
